@@ -6,3 +6,5 @@ joblib
 streamlit
 dagshub
 mlflow
+xgboost==3.4.1
+PyYAML

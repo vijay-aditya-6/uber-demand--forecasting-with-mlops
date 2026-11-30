@@ -11,14 +11,15 @@ COPY requirements-docker.txt .
 RUN pip install -r requirements-docker.txt
 
 # copy the data files
-COPY ./data/external/plot_data.csv ./data/external/plot_data.csv 
+COPY ./data/external/taxi_zone_region_lookup.csv ./data/external/taxi_zone_region_lookup.csv
 COPY ./data/processed/test.csv ./data/processed/test.csv
 
 # copy the models
-COPY ./models/ ./models/ 
+COPY ./models/ ./models/
 
 # copy the code files
 COPY ./app.py ./app.py
+COPY ./params.yaml ./params.yaml
 
 # expose the port on the container
 EXPOSE 8000

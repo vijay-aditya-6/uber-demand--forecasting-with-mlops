@@ -1,0 +1,5 @@
+experiment,name,decomposition,target_strategy,features,fold1_rmsle,fold2_rmsle,fold3_rmsle,fold4_rmsle,fold1_mape,fold2_mape,fold3_mape,fold4_mape,cv_rmsle,cv_mape,march_rmsle,march_mape,naive_march_rmsle,naive_march_mape
+A,Baseline XGBoost,none,"log1p(total_pickups), direct","41 features (lags, rolling, avg_pickups, calendar, zone)",0.2718768521924942,0.2590531760909064,0.25463868954476543,0.2650917526322462,22.968891525578137,21.758291563263267,20.898844931584932,22.36009573249373,0.2626651176151031,21.99653093823002,0.2603451758888501,23.012166377191335,0.3094622833441122,31.18347251355974
+A_tuned,Baseline XGBoost (tuned),none,,,,,,,,,,,0.2603613862629342,21.75383359488293,,,,
+B2_tuned,STL(96) features (tuned),STL(96),,,,,,,,,,,0.25918341390281907,21.632951253839654,,,,
+FINAL,Selected: B2 (tuned),STL(96),,,,,,,,,,,0.25918341390281907,21.632951253839654,0.2573752390766252,22.60281574982334,,

@@ -1,132 +1,94 @@
-import mlflow
-import dagshub
 import json
-import pandas as pd
-import joblib
 from pathlib import Path
-import logging
-from sklearn import set_config
-from sklearn.metrics import mean_absolute_percentage_error
-
 
 import dagshub
-dagshub.init(repo_owner='himanshu1703', repo_name='uber-demand-prediction', mlflow=True)
-
-# set the mlflow tracking uri
-mlflow.set_tracking_uri("https://dagshub.com/himanshu1703/uber-demand-prediction.mlflow")
-
-# set the experiment name
-mlflow.set_experiment("DVC Pipeline")
-
-set_config(transform_output="pandas")
-
-# create a logger
-logger = logging.getLogger("evaluate_model")
-logger.setLevel(logging.INFO)
-
-# attach a console handler
-handler = logging.StreamHandler()
-handler.setLevel(logging.INFO)
-logger.addHandler(handler)
-
-# make a formatter
-formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-handler.setFormatter(formatter)
-
-def load_model(model_path):
-    model = joblib.load(model_path)
-    return model
+import joblib
+import mlflow
+import mlflow.sklearn
+import numpy as np
+import pandas as pd
+from sklearn.pipeline import Pipeline
+from yaml import safe_load
 
 
-def save_run_information(run_id, artifact_path, model_uri, path):
-    run_information = {
-        "run_id": run_id,
-        "artifact_path": artifact_path,
-        "model_uri": model_uri
-    }
-    with open(path, "w") as f:
-        json.dump(run_information, f, indent=4)
+def wape(actual, predicted):
+    actual = np.asarray(actual, dtype=float)
+    predicted = np.asarray(predicted, dtype=float)
+    total_demand = np.abs(actual).sum()
+    if total_demand == 0:
+        raise ValueError("WAPE is undefined when all actual counts are zero.")
+    return float(100 * np.abs(actual - predicted).sum() / total_demand)
 
 
 if __name__ == "__main__":
-    # current path
-    current_path = Path(__file__)
-    # set the root path
-    root_path = current_path.parent.parent.parent
-    # data_path
-    train_data_path = root_path / "data/processed/train.csv"
-    test_data_path = root_path / "data/processed/test.csv"
-    
-    # read the data
-    df = pd.read_csv(test_data_path, parse_dates=["tpep_pickup_datetime"])
-    logger.info("Data read successfully")
-    
-    # set the datetime column as index
-    df.set_index("tpep_pickup_datetime", inplace=True)
-    
-    # make X_test and y_test
-    X_test = df.drop(columns=["total_pickups"])
-    y_test = df["total_pickups"]
-    
-    # load the encoder
-    encoder_path = root_path / "models/encoder.joblib"
-    encoder = joblib.load(encoder_path)
-    logger.info("Encoder loaded successfully")
-    
-    # transform the test data
-    X_test_encoded = encoder.transform(X_test)
-    logger.info("Data transformed successfully")
-    
-    # load the model
-    model_path = root_path / "models/model.joblib"
-    model = load_model(model_path)
-    logger.info("Model loaded successfully")
-    
-    # make predictions
-    y_pred = model.predict(X_test_encoded)
-    
-    # calculate the loss
-    loss = mean_absolute_percentage_error(y_test, y_pred)
-    logger.info(f"Loss: {loss}")
-    
-    # mlflow tracking
-    with mlflow.start_run(run_name="model"):    
-        # log the model parameters
+    root_path = Path(__file__).resolve().parents[2]
+    with open(root_path / "params.yaml") as file:
+        params = safe_load(file)
+
+    train_data = pd.read_csv(root_path / "data/processed/train.csv",
+                             parse_dates=["tpep_pickup_datetime"])
+    validation_data = pd.read_csv(root_path / "data/processed/test.csv",
+                                  parse_dates=["tpep_pickup_datetime"])
+    train_data = train_data.set_index("tpep_pickup_datetime")
+    validation_data = validation_data.set_index("tpep_pickup_datetime")
+
+    encoder = joblib.load(root_path / "models/encoder.joblib")
+    model = joblib.load(root_path / "models/model.joblib")
+    # Save both preprocessing and the model in MLflow, as separate artifacts.
+    # The existing app loads the encoder separately, so keep that model contract.
+    pipeline = Pipeline([("encoder", encoder), ("model", model)])
+    X_train = train_data.drop(columns="total_pickups")
+    X_validation = validation_data.drop(columns="total_pickups")
+    train_predictions = np.maximum(0, pipeline.predict(X_train))
+    validation_predictions = np.maximum(0, pipeline.predict(X_validation))
+
+    metrics = {
+        "train_wape_percent": wape(train_data["total_pickups"], train_predictions),
+        "validation_wape_percent": wape(validation_data["total_pickups"], validation_predictions),
+        "baseline_validation_wape_percent": wape(validation_data["total_pickups"], validation_data["lag_1"]),
+    }
+    # March was used in model selection, so this is validation, not a fresh test.
+    metrics_path = root_path / "reports/pipeline_metrics.json"
+    metrics_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(metrics_path, "w") as file:
+        json.dump(metrics, file, indent=2)
+    print(metrics)
+
+    # A percentage threshold is configurable in params.yaml. Do not register a
+    # candidate that fails the agreed validation threshold.
+    if metrics["validation_wape_percent"] > params["evaluate"]["max_wape_percent"]:
+        raise ValueError("Validation WAPE exceeds the threshold in params.yaml.")
+
+    tracking = params["tracking"]
+    dagshub.init(repo_owner=tracking["repo_owner"], repo_name=tracking["repo_name"], mlflow=True)
+    tracking_uri = f"https://dagshub.com/{tracking['repo_owner']}/{tracking['repo_name']}.mlflow"
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_registry_uri(tracking_uri)
+    mlflow.set_experiment(tracking["experiment"])
+
+    with mlflow.start_run(run_name="xgboost_lags_ewma_wape") as run:
         mlflow.log_params(model.get_params())
-        
-        # log the mertic
-        mlflow.log_metric("MAPE", loss)
-        
-        # converts the datasets into mlfow datasets
-        training_data = mlflow.data.from_pandas(pd.read_csv(train_data_path, parse_dates=["tpep_pickup_datetime"]).set_index("tpep_pickup_datetime"), targets="total_pickups")
-        
-        validation_data = mlflow.data.from_pandas(pd.read_csv(test_data_path, parse_dates=["tpep_pickup_datetime"]).set_index("tpep_pickup_datetime"), targets="total_pickups")
-        
-        # log the datasets
-        mlflow.log_input(training_data, "training")
-        mlflow.log_input(validation_data, "validation")
-        
-        # model signature
-        model_signature = mlflow.models.infer_signature(X_test_encoded, y_pred)
-        
-        # log sklearn model
-        logged_model = mlflow.sklearn.log_model(model, "demand_prediction", 
-                                 signature=model_signature,
-                                 pip_requirements="requirements.txt")
-        
-        
-    # get the run id and arifact uri
-    run_id = logged_model.run_id
-    artifact_path = logged_model.artifact_path
-    model_uri = logged_model.model_uri 
-    logger.info("Mlflow logging complete")
-    
-    # save to json file
-    json_file_save_path = root_path / "run_information.json"
-    save_run_information(run_id=run_id,
-                         artifact_path=artifact_path,
-                         model_uri=model_uri,
-                         path=json_file_save_path)
-    logger.info("Run information saved successfully")
-    
-    
+        mlflow.log_metrics(metrics)
+        mlflow.log_dict(params, "pipeline_parameters.json")
+        mlflow.log_input(mlflow.data.from_pandas(train_data, targets="total_pickups"), "training")
+        mlflow.log_input(mlflow.data.from_pandas(validation_data, targets="total_pickups"), "validation")
+        mlflow.log_artifact(str(root_path / "models/encoder.joblib"))
+        mlflow.log_artifact(str(root_path / "models/scaler.joblib"))
+        mlflow.log_artifact(str(root_path / "models/mb_kmeans.joblib"))
+
+        encoded_sample = encoder.transform(X_validation.head())
+        signature = mlflow.models.infer_signature(encoded_sample, model.predict(encoded_sample))
+        logged_model = mlflow.sklearn.log_model(
+            model, "demand_prediction", signature=signature,
+            pip_requirements=str(root_path / "requirements.txt"),
+        )
+
+        run_information = {
+            "run_id": run.info.run_id,
+            "artifact_path": "demand_prediction",
+            "model_uri": logged_model.model_uri,
+        }
+
+    with open(root_path / "run_information.json", "w") as file:
+        json.dump(run_information, file, indent=2)
+    print("Evaluation and DagsHub logging complete.")

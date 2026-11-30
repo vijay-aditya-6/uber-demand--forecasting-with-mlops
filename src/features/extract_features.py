@@ -21,9 +21,16 @@ formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(messag
 handler.setFormatter(formatter)
 
 
-def read_cluster_input(data_path, chunksize=100000, usecols=["pickup_latitude","pickup_longitude"]):
-    df_reader = pd.read_csv(data_path, chunksize=chunksize, usecols=usecols)
-    return df_reader
+def read_cluster_input(data_path, train_end, chunksize=100000):
+    columns = ["pickup_latitude", "pickup_longitude"]
+    reader = pd.read_csv(data_path, chunksize=chunksize,
+                         usecols=["tpep_pickup_datetime"] + columns,
+                         parse_dates=["tpep_pickup_datetime"])
+    for chunk in reader:
+        # Validation pickups must not influence the scaler or clusters.
+        locations = chunk.loc[chunk["tpep_pickup_datetime"] < train_end, columns]
+        if not locations.empty:
+            yield locations
 
 
 def save_model(model, save_path):
@@ -44,8 +51,13 @@ if __name__ == "__main__":
     # data_path
     data_path = root_path / "data/interim/df_without_outliers.csv"
     
-    # read the data for clustering
-    df_reader = read_cluster_input(data_path)
+    params = read_params(root_path / "params.yaml")
+    train_end = pd.Timestamp(params["data"]["train_end"])
+    (root_path / "models").mkdir(parents=True, exist_ok=True)
+    (root_path / "data/processed").mkdir(parents=True, exist_ok=True)
+
+    # Read training locations for clustering.
+    df_reader = read_cluster_input(data_path, train_end)
     logger.info("Data read successfully")
     
     # train the standard scaler
@@ -61,11 +73,11 @@ if __name__ == "__main__":
     logger.info("Scaler saved successfully")
     
     # read the data
-    df_reader = read_cluster_input(data_path)
+    df_reader = read_cluster_input(data_path, train_end)
     logger.info("Data read successfully")
     
     # read the parameters
-    mini_batch_params = read_params()["extract_features"]["mini_batch_kmeans"]
+    mini_batch_params = params["extract_features"]["mini_batch_kmeans"]
     print("Parameters for clustering are ", mini_batch_params)
     
     # train the kmeans model
@@ -85,7 +97,7 @@ if __name__ == "__main__":
     df_final = pd.read_csv(data_path, parse_dates=["tpep_pickup_datetime"])
     logger.info("Data read for cluster predictions")
     # perform predictions and assign clusters
-    location_subset = df_final.loc[:,["pickup_longitude","pickup_latitude"]]
+    location_subset = df_final.loc[:, ["pickup_latitude", "pickup_longitude"]]
     # scale the input data
     scaled_location_subset = scaler.transform(location_subset)
     # get the cluster predictions
@@ -113,24 +125,17 @@ if __name__ == "__main__":
     
     # convert back to df
     resampled_data = resampled_data.reset_index(level=0)
-    # replace the zeros with an aribitrary value
-    epsilon_val = 10
-    resampled_data.replace({'total_pickups': {0 : epsilon_val}}, inplace=True)
+    # Genuine zero-demand intervals stay zero.
+    resampled_data = resampled_data.sort_values(["region", "tpep_pickup_datetime"])
     
     # read the alpha parameters
-    ewma_params = read_params()["extract_features"]["ewma"]
+    ewma_params = params["extract_features"]["ewma"]
     print("Parameters for EWMA are ", ewma_params)    
     
     # calculate avg pickups using EWMA (shifted by 1 to avoid data leakage)
-    resampled_data["avg_pickups"] = (
-                resampled_data
-                .groupby("region")['total_pickups']
-                .ewm(**ewma_params)
-                .mean()
-                .shift(1)
-                .round()
-                .values
-            )
+    resampled_data["avg_pickups"] = resampled_data.groupby("region")["total_pickups"].transform(
+        lambda counts: counts.ewm(**ewma_params).mean().shift(1)
+    )
     logger.info("Average pickups calculated successfully using EWMA")
     
     # save the data

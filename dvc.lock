@@ -3,19 +3,45 @@ stages:
   data_ingestion:
     cmd: python ./src/data/data_ingestion.py
     deps:
+    - path: ./data/external/taxi_zone_region_lookup.csv
+      hash: md5
+      md5: e1e3c15fe103f027ba9b7d5308688f4e
+      size: 18132
+    - path: ./data/nyc_yellow_taxi_2016_h1/yellow_tripdata_2016-01.parquet
+      hash: md5
+      md5: e7557e3f623e52c948bf143c04f0b0ee
+      size: 151251087
+    - path: ./data/nyc_yellow_taxi_2016_h1/yellow_tripdata_2016-02.parquet
+      hash: md5
+      md5: be0d9246717f635dc4e1c7a944afb15e
+      size: 158113739
+    - path: ./data/nyc_yellow_taxi_2016_h1/yellow_tripdata_2016-03.parquet
+      hash: md5
+      md5: 5cba83aa0a6837ef5a0ef89f950cbfdb
+      size: 170019864
     - path: ./src/data/data_ingestion.py
       hash: md5
-      md5: 597834a6bf7f7128b2f287fa73de1547
-      size: 3611
+      md5: 1134ea556b69d5a27db2ed2d2c8f76b9
+      size: 3791
+    outs:
+    - path: ./data/interim/df_without_outliers.csv
+      hash: md5
+      md5: fb80e6560b4234460b9fa787fbffcb68
+      size: 1891150367
   extract_features:
     cmd: python ./src/features/extract_features.py
     deps:
+    - path: ./data/interim/df_without_outliers.csv
+      hash: md5
+      md5: fb80e6560b4234460b9fa787fbffcb68
+      size: 1891150367
     - path: ./src/features/extract_features.py
       hash: md5
-      md5: ef7d4f0e5861bc6fe95328df6d9abdf6
-      size: 4830
+      md5: 8354e609d45a609e0aa659e9f2c11ed5
+      size: 5201
     params:
       params.yaml:
+        data.train_end: '2016-03-01'
         extract_features.ewma.alpha: 0.4
         extract_features.mini_batch_kmeans.n_clusters: 30
         extract_features.mini_batch_kmeans.n_init: 10
@@ -23,92 +49,142 @@ stages:
     outs:
     - path: ./data/processed/resampled_data.csv
       hash: md5
-      md5: ed4bab758479a078084a25b4a6d7dd47
-      size: 8480304
+      md5: 80d2551c63e198b6e250e270a857d8f8
+      size: 11616403
     - path: ./models/mb_kmeans.joblib
       hash: md5
-      md5: 9014c5da2ec73604a512a142310253ab
-      size: 143771
+      md5: 2f078eb3b2876add62530d3ed176b6ff
+      size: 222839
     - path: ./models/scaler.joblib
       hash: md5
-      md5: b018f036d9481c012637214736b80c05
-      size: 999
+      md5: a376639f6358ac365ec840d643e56a75
+      size: 919
   feature_processing:
     cmd: python ./src/features/feature_processing.py
     deps:
     - path: ./data/processed/resampled_data.csv
       hash: md5
-      md5: ed4bab758479a078084a25b4a6d7dd47
-      size: 8480304
+      md5: 80d2551c63e198b6e250e270a857d8f8
+      size: 11616403
     - path: ./src/features/feature_processing.py
       hash: md5
-      md5: d2420514bf90c13c57a2ee5a0a8ba700
-      size: 2539
+      md5: 618ae1d77b3494de7eccf131b30b7d0c
+      size: 3086
+    params:
+      params.yaml:
+        data.train_end: '2016-03-01'
+        data.validation_end: '2016-04-01'
     outs:
     - path: ./data/processed/test.csv
       hash: md5
-      md5: 65b5222d774da26b32b3df35332ca1fa
-      size: 4989674
+      md5: 9b5831fd3822d7f3b0e31389098d6f96
+      size: 6008703
     - path: ./data/processed/train.csv
       hash: md5
-      md5: 264e992b536f0c2bc78ae737c3bf96c0
-      size: 9609288
+      md5: 6746be4e5c88ee336a7d498e6a897feb
+      size: 11587013
   train:
     cmd: python ./src/models/train.py
     deps:
     - path: ./data/processed/train.csv
       hash: md5
-      md5: 264e992b536f0c2bc78ae737c3bf96c0
-      size: 9609288
+      md5: 6746be4e5c88ee336a7d498e6a897feb
+      size: 11587013
     - path: ./src/models/train.py
       hash: md5
-      md5: ba47377f0341504d8b0c8518e63a5cda
-      size: 2314
+      md5: b7eb0ecd629bcb61cb70a5debf69cc5e
+      size: 2393
+    params:
+      params.yaml:
+        train:
+          n_estimators: 100
+          learning_rate: 0.09675286723332428
+          max_depth: 10
+          objective: reg:squarederror
+          tree_method: hist
+          random_state: 42
+          n_jobs: 4
     outs:
     - path: ./models/encoder.joblib
       hash: md5
-      md5: 968b7aec9335d7dc07aac6ba89841a22
-      size: 3493
+      md5: ecac523a350f8a1b203636ea0db14b7d
+      size: 3670
     - path: ./models/model.joblib
       hash: md5
-      md5: 265049ae1238089be03ad9d0c24fcd84
-      size: 2345
+      md5: fad98d0cc47d1608d6b68e791db0d879
+      size: 4104555
   evaluate:
     cmd: python ./src/models/evaluate.py
     deps:
     - path: ./data/processed/test.csv
       hash: md5
-      md5: 65b5222d774da26b32b3df35332ca1fa
-      size: 4989674
+      md5: 9b5831fd3822d7f3b0e31389098d6f96
+      size: 6008703
     - path: ./data/processed/train.csv
       hash: md5
-      md5: 264e992b536f0c2bc78ae737c3bf96c0
-      size: 9609288
+      md5: 6746be4e5c88ee336a7d498e6a897feb
+      size: 11587013
     - path: ./models/encoder.joblib
       hash: md5
-      md5: 968b7aec9335d7dc07aac6ba89841a22
-      size: 3493
+      md5: ecac523a350f8a1b203636ea0db14b7d
+      size: 3670
+    - path: ./models/mb_kmeans.joblib
+      hash: md5
+      md5: 2f078eb3b2876add62530d3ed176b6ff
+      size: 222839
     - path: ./models/model.joblib
       hash: md5
-      md5: 265049ae1238089be03ad9d0c24fcd84
-      size: 2345
+      md5: fad98d0cc47d1608d6b68e791db0d879
+      size: 4104555
+    - path: ./models/scaler.joblib
+      hash: md5
+      md5: a376639f6358ac365ec840d643e56a75
+      size: 919
+    - path: ./requirements.txt
+      hash: md5
+      md5: 2dde39835495f0cfb6ad2003d487953b
+      size: 3154
     - path: ./src/models/evaluate.py
       hash: md5
-      md5: e34c53d527c179158c2586bd0830c829
-      size: 4390
+      md5: 124689885cffb9d338bc3541f3a00257
+      size: 4358
+    params:
+      params.yaml:
+        evaluate.max_wape_percent: 12.0
+        tracking:
+          repo_owner: BayesianDecoder
+          repo_name: uber-demand-forecasting-with-mlops
+          experiment: DVC Pipeline - WAPE
+          model_name: uber_demand_prediction_model
     outs:
+    - path: ./reports/pipeline_metrics.json
+      hash: md5
+      md5: 7bef299ba753330a78836a09da8db56b
+      size: 152
     - path: ./run_information.json
       hash: md5
-      md5: 95eb7baad5d77593dd7caa4534c73481
-      size: 175
+      md5: 0651593e04b6b550c440645c2c47e590
+      size: 165
   register_model:
     cmd: python ./src/models/register_model.py
     deps:
     - path: ./run_information.json
       hash: md5
-      md5: 95eb7baad5d77593dd7caa4534c73481
-      size: 175
+      md5: 0651593e04b6b550c440645c2c47e590
+      size: 165
     - path: ./src/models/register_model.py
       hash: md5
-      md5: 6f51a2309949eb4d62518781176e76d7
-      size: 2493
+      md5: 7daee2cc47236917ae2cccd7c64ae7b0
+      size: 2639
+    params:
+      params.yaml:
+        tracking:
+          repo_owner: BayesianDecoder
+          repo_name: uber-demand-forecasting-with-mlops
+          experiment: DVC Pipeline - WAPE
+          model_name: uber_demand_prediction_model
+    outs:
+    - path: ./model_registration.json
+      hash: md5
+      md5: f827504e9af438561d61f0e1690adb86
+      size: 132

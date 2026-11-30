@@ -1,0 +1,111 @@
+{
+  "seed": 42,
+  "optuna_trials": 30,
+  "probe_params": {
+    "n_estimators": 600,
+    "learning_rate": 0.05,
+    "max_depth": 7,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "min_child_weight": 5,
+    "reg_lambda": 2.0
+  },
+  "best_params": {
+    "n_estimators": 700,
+    "max_depth": 10,
+    "learning_rate": 0.027874950624856162,
+    "subsample": 0.9284067544861084,
+    "colsample_bytree": 0.572108697531849,
+    "min_child_weight": 19,
+    "reg_lambda": 10.089761738462323
+  },
+  "features_used": [
+    "hour",
+    "day_of_week",
+    "is_weekend",
+    "tod_sin",
+    "tod_cos",
+    "zone_0",
+    "zone_1",
+    "zone_2",
+    "zone_3",
+    "zone_4",
+    "zone_5",
+    "zone_6",
+    "zone_7",
+    "zone_8",
+    "zone_9",
+    "zone_10",
+    "zone_11",
+    "zone_12",
+    "zone_13",
+    "zone_14",
+    "zone_15",
+    "zone_16",
+    "zone_17",
+    "zone_18",
+    "zone_19",
+    "zone_20",
+    "zone_21",
+    "zone_22",
+    "zone_23",
+    "zone_24",
+    "zone_25",
+    "zone_26",
+    "zone_27",
+    "zone_28",
+    "zone_29",
+    "lag_1"
+  ],
+  "arms_tested": {
+    "A1 lag_1": 36,
+    "A2 + lag_24": 37,
+    "A3 + lag_168": 38,
+    "B  + short lags": 41,
+    "C  + rolling/ewma": 46,
+    "D  + weather": 59,
+    "E  + events": 63,
+    "F  + STL": 66
+  },
+  "cv_folds": [
+    [
+      "2016-01-31 23:00:00",
+      "2016-02-01 00:00:00",
+      "2016-02-07 23:00:00"
+    ],
+    [
+      "2016-02-07 23:00:00",
+      "2016-02-08 00:00:00",
+      "2016-02-14 23:00:00"
+    ],
+    [
+      "2016-02-14 23:00:00",
+      "2016-02-15 00:00:00",
+      "2016-02-21 23:00:00"
+    ],
+    [
+      "2016-02-21 23:00:00",
+      "2016-02-22 00:00:00",
+      "2016-02-29 23:00:00"
+    ]
+  ],
+  "holidays": [
+    "2016-01-01",
+    "2016-01-18",
+    "2016-02-15"
+  ],
+  "festivals": [
+    "2016-02-07",
+    "2016-02-08",
+    "2016-02-14",
+    "2016-03-17",
+    "2016-03-27"
+  ],
+  "travel_ban": [
+    "2016-01-23",
+    "2016-01-24"
+  ],
+  "dst_shift": [
+    "2016-03-13"
+  ]
+}

@@ -3,13 +3,8 @@ import mlflow
 import dagshub
 import logging
 from pathlib import Path
+from yaml import safe_load
 from mlflow.client import MlflowClient
-
-import dagshub
-dagshub.init(repo_owner='himanshu1703', repo_name='uber-demand-prediction', mlflow=True)
-
-# set the mlflow tracking uri
-mlflow.set_tracking_uri("https://dagshub.com/himanshu1703/uber-demand-prediction.mlflow")
 
 # create a logger
 logger = logging.getLogger("register_model")
@@ -30,22 +25,22 @@ if __name__ == "__main__":
     current_path = Path(__file__)
     # set the root path
     root_path = current_path.parent.parent.parent
+    with open(root_path / "params.yaml") as file:
+        params = safe_load(file)
+    tracking = params["tracking"]
+    dagshub.init(repo_owner=tracking["repo_owner"], repo_name=tracking["repo_name"], mlflow=True)
+    tracking_uri = f"https://dagshub.com/{tracking['repo_owner']}/{tracking['repo_name']}.mlflow"
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_registry_uri(tracking_uri)
+
     # run info file name
     file_name = "run_information.json"
-    # load the json file
-    try:
-        with open(root_path / file_name, "r") as f:
-            run_info = json.load(f)
-            logger.info("Information loaded successfully")
-    except FileNotFoundError:
-        logger.error(f"File {file_name} not found")
-    except json.JSONDecodeError:
-        logger.error(f"Error decoding JSON from the file {file_name}")
-    except Exception as e:
-        logger.error(f"An unexpected error occurred: {e}")
-    
+    # Stop with a clear error if evaluation has not produced valid run information.
+    with open(root_path / file_name) as file:
+        run_info = json.load(file)
+
     # register the model
-    model_name = "uber_demand_prediction_model"
+    model_name = tracking["model_name"]
     model_uri = run_info["model_uri"]
     model_version = mlflow.register_model(model_uri, model_name)
     
@@ -69,3 +64,7 @@ if __name__ == "__main__":
     staged_model_stage = stage_version.current_stage
     
     logger.info(f"Model moved to stage: {staged_model_stage} with version: {staged_model_version} and name: {staged_model_name}")
+    # Record the registration so DVC can tell when this stage is complete.
+    with open(root_path / "model_registration.json", "w") as file:
+        json.dump({"name": staged_model_name, "version": staged_model_version,
+                   "stage": staged_model_stage, "run_id": run_info["run_id"]}, file, indent=2)

@@ -1,0 +1,43 @@
+{
+  "task": "hourly ride demand per KMeans zone, 1 hour ahead",
+  "split": {
+    "train": "2016-01-08..2016-02-29",
+    "test": "2016-03",
+    "tuning": "4 expanding CV folds inside train"
+  },
+  "winning_arm": "A1 lag_1",
+  "stl_included": false,
+  "cv_rmsle": 0.19982656802549387,
+  "march_test": {
+    "rmsle": 0.223115737591789,
+    "mape_pct": 16.2301115252185,
+    "in_sample_rmsle": 0.17258846765221325,
+    "overfit_ratio": 1.2927615652825328,
+    "n_rows": 22320
+  },
+  "march_baselines": {
+    "persistence (lag_1)": {
+      "rmsle": 0.42565534623762674,
+      "mape_pct": 35.51882771422498
+    },
+    "yesterday (lag_24)": {
+      "rmsle": 0.4575979847994107,
+      "mape_pct": 39.91336260837572
+    },
+    "last week (lag_168)": {
+      "rmsle": 0.2826683819302759,
+      "mape_pct": 22.0192062853454
+    },
+    "EWMA": {
+      "rmsle": 0.6257222468036129,
+      "mape_pct": 69.70840078685141
+    },
+    "zone x hour-of-week mean": {
+      "rmsle": 0.24115534143681477,
+      "mape_pct": 19.334708097267068
+    }
+  },
+  "improvement_over_best_naive_pct": 7.480491096545896,
+  "poisson_noise_floor": 0.102,
+  "leakage_audit": "PASS"
+}

@@ -92,3 +92,26 @@ target/
 # environment
 .venv/
 /run_information.json
+
+# Local six-month notebook data, models, and MLflow artifacts
+/notebooks/nyc_yellow_taxi_2016_h1/
+/data/processed/model_selection_2016_h1/
+/models/model_selection_2016_h1/
+/mlflow_local/
+
+/model_registration.json
+
+# Large raw data
+/data/nyc_yellow_taxi_2016_h1/
+archive.zip
+
+# MLflow local tracking
+/notebooks/mlruns/
+/mlruns/
+
+# Scratch / unwanted / archived notebooks
+/notebooks/unwanted/
+/notebooks/versions/
+
+# Reference PDFs
+*.pdf

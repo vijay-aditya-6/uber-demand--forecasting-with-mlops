@@ -3,10 +3,10 @@ import dagshub
 import json
 
 import dagshub
-dagshub.init(repo_owner='himanshu1703', repo_name='uber-demand-prediction', mlflow=True)
+dagshub.init(repo_owner='BayesianDecoder', repo_name='uber-demand-forecasting-with-mlops', mlflow=True)
 
 # set the mlflow tracking uri
-mlflow.set_tracking_uri("https://dagshub.com/himanshu1703/uber-demand-prediction.mlflow")
+mlflow.set_tracking_uri("https://dagshub.com/BayesianDecoder/uber-demand-forecasting-with-mlops.mlflow")
 
 
 def load_model_information(file_path):

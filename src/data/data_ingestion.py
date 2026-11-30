@@ -1,98 +1,76 @@
-import dask.dataframe as dd
-import logging
 from pathlib import Path
+import logging
 
-# create a logger
+import pandas as pd
+import pyarrow.parquet as pq
+
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger("data_ingestion")
-logger.setLevel(logging.INFO)
-
-# attach a console handler
-handler = logging.StreamHandler()
-handler.setLevel(logging.INFO)
-logger.addHandler(handler)
-
-# make a formatter
-formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-handler.setFormatter(formatter)
-
-# inlier range for latitude and longitude
-min_latitude = 40.60
-max_latitude = 40.85
-min_longitude = -74.05
-max_longitude = -73.70
-
-# inlier range for fare amount and trip distance
-min_fare_amount_val = 0.50
-max_fare_amount_val = 81.0
-min_trip_distance_val = 0.25
-max_trip_distance_val = 24.43
 
 
-def read_dask_df(data_path: Path, parse_dates: list=["tpep_pickup_datetime"],
-                 columns: list=['trip_distance', 
-                                'tpep_pickup_datetime', 
-                                'pickup_longitude',
-                                'pickup_latitude',
-                                'dropoff_longitude', 
-                                'dropoff_latitude', 
-                                'fare_amount']):
-    dd_df = dd.read_csv(data_path, parse_dates=parse_dates, usecols=columns)
-    return dd_df
+def read_clean_batches(data_path, zone_lookup, month_start, month_end):
+    # These Parquet files contain taxi-zone IDs, not original GPS coordinates.
+    # Use the zone centroids as approximate pickup and drop-off locations.
+    columns = ["tpep_pickup_datetime", "PULocationID", "DOLocationID",
+               "trip_distance", "fare_amount"]
+    with pq.ParquetFile(data_path) as parquet:
+        for batch in parquet.iter_batches(batch_size=250000, columns=columns):
+            df = batch.to_pandas()
+            df["tpep_pickup_datetime"] = pd.to_datetime(df["tpep_pickup_datetime"], errors="coerce")
 
+            # Discard timestamps outside this file's intended month.
+            df = df.loc[(df["tpep_pickup_datetime"] >= month_start) &
+                        (df["tpep_pickup_datetime"] < month_end)].copy()
 
-def dask_pipeline(df):
-    # select data points within the given ranges
-    # remove outliers from lat long columns
-    df = df.loc[(df["pickup_latitude"].between(min_latitude, max_latitude, inclusive="both")) & 
-    (df["pickup_longitude"].between(min_longitude, max_longitude, inclusive="both")) & 
-    (df["dropoff_latitude"].between(min_latitude, max_latitude, inclusive="both")) & 
-    (df["dropoff_longitude"].between(min_longitude, max_longitude, inclusive="both")), :]
-    
-    # remove outliers from fare amount and trip distance columns
-    df = df.loc[(df["fare_amount"].between(min_fare_amount_val,max_fare_amount_val,inclusive="both")) & 
-    (df["trip_distance"].between(min_trip_distance_val,max_trip_distance_val,inclusive="both"))]
-    
-    logger.info("Outliers are removed successfully")
-    
-    # drop the columns from data
-    cols_to_drop = ['trip_distance', 'dropoff_longitude', 'dropoff_latitude', 'fare_amount']
-    df = df.drop(cols_to_drop, axis=1)
-    logger.info("Columns are dropped successfully")
-    
-    # compute the df
-    df = df.compute()
-    logger.info("Dask DataFrame is computed successfully")
-    return df
+            df["pickup_latitude"] = df["PULocationID"].map(zone_lookup["centroid_lat"])
+            df["pickup_longitude"] = df["PULocationID"].map(zone_lookup["centroid_lon"])
+            df["dropoff_latitude"] = df["DOLocationID"].map(zone_lookup["centroid_lat"])
+            df["dropoff_longitude"] = df["DOLocationID"].map(zone_lookup["centroid_lon"])
+
+            # Keep the existing geographic, fare and distance filters.
+            # Unknown zone IDs map to missing coordinates and are excluded here.
+            valid = (
+                df["pickup_latitude"].between(40.60, 40.85)
+                & df["pickup_longitude"].between(-74.05, -73.70)
+                & df["dropoff_latitude"].between(40.60, 40.85)
+                & df["dropoff_longitude"].between(-74.05, -73.70)
+                & df["fare_amount"].between(0.50, 81.0)
+                & df["trip_distance"].between(0.25, 24.43)
+            )
+            yield df.loc[valid, ["tpep_pickup_datetime", "pickup_latitude", "pickup_longitude"]]
+
 
 if __name__ == "__main__":
-    # current path
-    current_path = Path(__file__)
-    # set the root path
-    root_path = current_path.parent.parent.parent
-    # raw data path
-    raw_data_dir = root_path / "data/raw"
-    # dataframe names
-    df_names = ["yellow_tripdata_2016-01.csv",
-                "yellow_tripdata_2016-02.csv",
-                "yellow_tripdata_2016-03.csv"]
-    # read all dataframes
-    dfs = []
-    # loop and read all dfs
-    for df_name in df_names:
-        df_path = raw_data_dir / df_name
-        df = read_dask_df(df_path)
-        dfs.append(df)
-    logger.info("Dask DataFrames are read successfully")
-    
-    # concatenate all dfs
-    df_final = dd.concat(dfs, axis=0)
-    logger.info("All datasets merged successfully")
-    
-    # execute the dask pipeline
-    df_final = dask_pipeline(df_final)
-    logger.info("Dask pipeline is executed successfully")
-    
-    # save the dataframe
-    df_without_outliers_path = root_path / "data/interim/df_without_outliers.csv"
-    df_final.to_csv(df_without_outliers_path, index=False)
-    logger.info("DataFrame is saved successfully")
+    root_path = Path(__file__).resolve().parents[2]
+    raw_folder = root_path / "data/nyc_yellow_taxi_2016_h1"
+    lookup_path = root_path / "data/external/taxi_zone_region_lookup.csv"
+
+    # Only use the centroids. Ignore the lookup's old region assignments.
+    zone_lookup = pd.read_csv(lookup_path).set_index("LocationID")
+    if not zone_lookup.index.is_unique:
+        raise ValueError("The zone lookup must have one row per LocationID.")
+
+    output_path = root_path / "data/interim/df_without_outliers.csv"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = output_path.with_suffix(".csv.part")
+    total_rows = 0
+
+    # Write batches straight to disk, without loading three months into RAM.
+    with temporary_path.open("w") as output_file:
+        output_file.write("tpep_pickup_datetime,pickup_latitude,pickup_longitude\n")
+        for month in [1, 2, 3]:
+            data_path = raw_folder / f"yellow_tripdata_2016-{month:02d}.parquet"
+            month_start = pd.Timestamp(year=2016, month=month, day=1)
+            month_end = month_start + pd.DateOffset(months=1)
+            monthly_rows = 0
+            for cleaned in read_clean_batches(data_path, zone_lookup, month_start, month_end):
+                cleaned.to_csv(output_file, index=False, header=False)
+                monthly_rows += len(cleaned)
+            total_rows += monthly_rows
+            logger.info("%s: retained %s trips", data_path.name, monthly_rows)
+
+    if total_rows == 0:
+        raise ValueError("No trips remain after filtering. Check the inputs and zone lookup.")
+    temporary_path.replace(output_path)
+    logger.info("Saved %s trips using approximate zone-centroid locations", total_rows)

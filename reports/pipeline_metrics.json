@@ -1,0 +1,5 @@
+{
+  "train_wape_percent": 9.072188846398078,
+  "validation_wape_percent": 10.426661975473435,
+  "baseline_validation_wape_percent": 11.351965289237361
+}

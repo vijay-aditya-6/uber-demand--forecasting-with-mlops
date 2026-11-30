@@ -1,44 +1,35 @@
-import mlflow
-import dagshub
 import json
-from mlflow import MlflowClient
+from pathlib import Path
 
 import dagshub
-dagshub.init(repo_owner='himanshu1703', repo_name='uber-demand-prediction', mlflow=True)
-
-# set the mlflow tracking uri
-mlflow.set_tracking_uri("https://dagshub.com/himanshu1703/uber-demand-prediction.mlflow")
+import mlflow
+from yaml import safe_load
 
 
-def load_model_information(file_path):
-    with open(file_path) as f:
-        run_info = json.load(f)
-        
-    return run_info
+if __name__ == "__main__":
+    root_path = Path(__file__).resolve().parent
+    with open(root_path / "params.yaml") as file:
+        tracking = safe_load(file)["tracking"]
+    with open(root_path / "run_information.json") as file:
+        evaluation = json.load(file)
 
+    dagshub.init(repo_owner=tracking["repo_owner"], repo_name=tracking["repo_name"], mlflow=True)
+    tracking_uri = f"https://dagshub.com/{tracking['repo_owner']}/{tracking['repo_name']}.mlflow"
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_registry_uri(tracking_uri)
+    client = mlflow.MlflowClient()
+    # CI pulls run_information.json with DVC. Find that exact run's version.
+    versions = client.search_model_versions(f"name = '{tracking['model_name']}'")
+    candidates = [version for version in versions
+                  if version.run_id == evaluation["run_id"]
+                  and version.current_stage in ["Staging", "Production"]]
+    if not candidates:
+        raise ValueError("No Staging/Production version matches the evaluated run. "
+                         "Complete the register_model stage first.")
+    candidate = max(candidates, key=lambda version: int(version.version))
 
-# get model name
-registered_model_name = 'uber_demand_prediction_model'
-stage = "Staging"
-
-# get the latest version from staging stage
-client = MlflowClient()
-
-# get the latest version of model in staging
-latest_versions = client.get_latest_versions(name=registered_model_name,stages=[stage])
-latest_model_version_staging = latest_versions[0].version
-
-# promotion stage
-promotion_stage = "Production"
-
-model_version_prod = client.transition_model_version_stage(
-                                                        name=registered_model_name,
-                                                        version=latest_model_version_staging,
-                                                        stage=promotion_stage,
-                                                        archive_existing_versions=True
-                                                    )
-
-production_version = model_version_prod.version
-new_stage = model_version_prod.current_stage
-
-print(f"The model is moved to the {new_stage} stage having version number {production_version}")
+    promoted = client.transition_model_version_stage(
+        name=candidate.name, version=candidate.version,
+        stage="Production", archive_existing_versions=True,
+    )
+    print(f"Promoted {promoted.name} version {promoted.version} to Production.")

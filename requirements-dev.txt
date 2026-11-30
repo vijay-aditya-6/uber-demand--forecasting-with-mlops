@@ -7,3 +7,6 @@ dvc[s3]
 pytest
 scikit-learn
 joblib
+xgboost==3.4.1
+
+PyYAML

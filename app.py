@@ -1,6 +1,8 @@
 import joblib
 import dagshub
 import mlflow
+import mlflow.sklearn
+import numpy as np
 import pandas as pd
 import streamlit as st
 from pathlib import Path
@@ -8,45 +10,75 @@ import datetime as dt
 from sklearn.pipeline import Pipeline
 from sklearn import set_config
 from time import sleep
+from yaml import safe_load
 
 
 set_config(transform_output="pandas")
+root_path = Path(__file__).resolve().parent
+with open(root_path / "params.yaml") as file:
+       tracking = safe_load(file)["tracking"]
 
-import dagshub
-dagshub.init(repo_owner='himanshu1703', repo_name='uber-demand-prediction', mlflow=True)
 
-# set the mlflow tracking uri
-mlflow.set_tracking_uri("https://dagshub.com/himanshu1703/uber-demand-prediction.mlflow")
+@st.cache_resource
+def load_registry_models(repo_owner, repo_name, model_name):
+       dagshub.init(repo_owner=repo_owner, repo_name=repo_name, mlflow=True)
+       tracking_uri = f"https://dagshub.com/{repo_owner}/{repo_name}.mlflow"
+       mlflow.set_tracking_uri(tracking_uri)
+       mlflow.set_registry_uri(tracking_uri)
+       client = mlflow.MlflowClient()
+       versions = client.get_latest_versions(name=model_name, stages=["Production"])
+       if not versions:
+              raise ValueError("No Production model found. Finish the DVC pipeline, "
+                               "then run promote_model.py after reviewing validation results.")
+       version = versions[0]
+       # Pin the version so the model and preprocessing always come from the same run.
+       model = mlflow.sklearn.load_model(f"models:/{model_name}/{version.version}")
+       preprocessing = []
+       for filename in ["encoder.joblib", "scaler.joblib", "mb_kmeans.joblib"]:
+              path = mlflow.artifacts.download_artifacts(
+                     artifact_uri=f"runs:/{version.run_id}/{filename}")
+              preprocessing.append(joblib.load(path))
+       return model, *preprocessing, version.version
 
-# get model name
-registered_model_name = 'uber_demand_prediction_model'
-stage = "Production"
-model_path = f"models:/{registered_model_name}/{stage}"
 
-# load the latest model from model registry
-model = mlflow.sklearn.load_model(model_path)
+try:
+       model, encoder, scaler, kmeans, model_version = load_registry_models(
+              tracking["repo_owner"], tracking["repo_name"], tracking["model_name"])
+except Exception as error:
+       st.error(f"Could not load your Production model: {error}")
+       st.stop()
 
-# set the root path
-root_path = Path(__file__).parent
-# path of the data
-plot_data_path = root_path / "data/external/plot_data.csv"
+st.caption(f"Registry: {tracking['repo_owner']}/{tracking['repo_name']} | "
+           f"Production model version: {model_version}")
+
+# Clear the model cache after promoting a new Production version.
+if st.sidebar.button("Reload Production model"):
+       load_registry_models.clear()
+       st.rerun()
+
+# Historical features used for the March replay dashboard.
 data_path = root_path / "data/processed/test.csv"
+df = pd.read_csv(data_path, parse_dates=["tpep_pickup_datetime"])
+df = df.set_index("tpep_pickup_datetime")
 
-# model paths
-kmeans_path = root_path / "models/mb_kmeans.joblib"
-scaler_path = root_path / "models/scaler.joblib"
-encoder_path = root_path / "models/encoder.joblib"
-model_path = root_path / "models/model.joblib"
+# Assign map points using the registered clustering model, not old region IDs.
+plot_data_path = root_path / "data/external/plot_data.csv"
+if plot_data_path.exists():
+       df_plot = pd.read_csv(plot_data_path)
+       df_plot = df_plot[["pickup_latitude", "pickup_longitude"]].dropna().copy()
+else:
+       lookup = pd.read_csv(root_path / "data/external/taxi_zone_region_lookup.csv")
+       df_plot = lookup.rename(columns={"centroid_lat": "pickup_latitude",
+                                        "centroid_lon": "pickup_longitude"})
+       df_plot = df_plot.loc[
+              df_plot["pickup_latitude"].between(40.60, 40.85)
+              & df_plot["pickup_longitude"].between(-74.05, -73.70),
+              ["pickup_latitude", "pickup_longitude"]].copy()
 
-# load the objects
-scaler = joblib.load(scaler_path)
-encoder = joblib.load(encoder_path)
-model = joblib.load(model_path)
-kmeans = joblib.load(kmeans_path)
+coordinate_columns = ["pickup_latitude", "pickup_longitude"]
+scaled_points = scaler.transform(df_plot[coordinate_columns])
+df_plot["region"] = kmeans.predict(scaled_points)
 
-# dataset to plot
-df_plot = pd.read_csv(plot_data_path)
-df = pd.read_csv(data_path, parse_dates=["tpep_pickup_datetime"]).set_index("tpep_pickup_datetime")
 
 # UI of app
 # make the title for the page
@@ -82,7 +114,10 @@ if date and time:
        st.write("Demand for Time: ", next_interval.time())
 
        # create the datetime index
-       index = pd.Timestamp(f"{date} {next_interval.time()}")
+       index = pd.Timestamp(next_interval)
+       if index not in df.index:
+              st.warning("Choose an available 15-minute interval in March 2016.")
+              st.stop()
        st.write("**Date & Time:**", index)
        
        # sample a latitude longitude value
@@ -91,7 +126,7 @@ if date and time:
        lat = sample_loc["pickup_latitude"].item()
        long = sample_loc["pickup_longitude"].item()
        region = sample_loc["region"].item()
-       st.write("**Your Current Location**")
+       st.write("**Sample location for this historical replay**")
        st.write(f"Lat: {lat}")
        st.write(f"Long: {long}")
        
@@ -100,7 +135,7 @@ if date and time:
               
        st.write("Region ID: ", region)
        # scale the data
-       scaled_cord = scaler.transform(sample_loc.iloc[:, 0:2])
+       scaled_cord = scaler.transform(sample_loc[coordinate_columns])
        
        # plot the map
        st.subheader("MAP")
@@ -114,7 +149,7 @@ if date and time:
               "#FFA07A", "#FFDAB9", "#FFE4B5", "#F5DEB3", "#EEE8AA"]
 
        # add color to the data
-       region_colors = {region: colors[i] for i, region in enumerate(df_plot["region"].unique().tolist())}
+       region_colors = {region_id: colors[region_id] for region_id in range(len(colors))}
        df_plot["color"] = df_plot["region"].map(region_colors)
        
        # make prediction pipeline
@@ -145,14 +180,14 @@ if date and time:
               target = input_data["total_pickups"]
 
               # do the predictions
-              predictions = pipe.predict(input_data.drop(columns=["total_pickups"]))
+              predictions = np.maximum(0, pipe.predict(input_data.drop(columns=["total_pickups"])))
               
               # show the map labels
               # Display the map legend
               st.markdown("### Map Legend")
-              for ind in range(0,30):
+              for position, ind in enumerate(input_data["region"].astype(int)):
                      color = colors[ind]
-                     demand = predictions[ind]
+                     demand = predictions[position]
                      if region == ind:
                             region_id = f"{ind} (Current region)"
                      else:
@@ -167,7 +202,7 @@ if date and time:
        elif map_type == "Only for Neighborhood Regions":
               
               # calculate the distances from centroid
-              distances = kmeans.transform(scaled_cord).values.ravel().tolist()
+              distances = np.asarray(kmeans.transform(scaled_cord)).ravel().tolist()
               distances = list(enumerate(distances))
               sorted_distances = sorted(distances, key=lambda x: x[1])[0:9]
               indexes = sorted([ind[0] for ind in sorted_distances])
@@ -195,18 +230,18 @@ if date and time:
               target = input_data["total_pickups"]
 
               # do the predictions
-              predictions = pipe.predict(input_data.drop(columns=["total_pickups"]))
+              predictions = np.maximum(0, pipe.predict(input_data.drop(columns=["total_pickups"])))
               
               # show the map labels
               # Display the map legend
               st.markdown("### Map Legend")
-              for ind in range(0,9):
-                     color = colors[indexes[ind]]
-                     demand = predictions[ind]
-                     if region == indexes[ind]:
-                            region_id = f"{indexes[ind]} (Current region)"
+              for position, ind in enumerate(input_data["region"].astype(int)):
+                     color = colors[ind]
+                     demand = predictions[position]
+                     if region == ind:
+                            region_id = f"{ind} (Sample region)"
                      else:
-                            region_id = indexes[ind]
+                            region_id = ind
                      st.markdown(
                      f'<div style="display: flex; align-items: center;">'
                      f'<div style="background-color:{color}; width: 20px; height: 10px; margin-right: 10px;"></div>'

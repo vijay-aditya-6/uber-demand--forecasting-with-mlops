@@ -1,0 +1,89 @@
+{
+  "seed": 42,
+  "n_regions": 30,
+  "frequency": "15min",
+  "timezone": "America/New_York",
+  "ewma_alpha": 0.4,
+  "lags": [
+    1,
+    2,
+    3,
+    4,
+    96,
+    672
+  ],
+  "n_trials": 10,
+  "selection_metric": "validation_mape_positive_pct",
+  "geography": "training_weighted_zone_centroids",
+  "geography_fit_months": [
+    1,
+    2
+  ],
+  "train_months": [
+    1,
+    2
+  ],
+  "validation_months": [
+    3
+  ],
+  "holdout_months": [
+    4
+  ],
+  "replay_months": [
+    5,
+    6
+  ],
+  "clip_predictions_at_zero": true,
+  "versions": {
+    "pandas": "3.0.0",
+    "scikit-learn": "1.6.1",
+    "xgboost": "3.4.1",
+    "mlflow": "2.20.3",
+    "optuna": "4.3.0"
+  },
+  "python": "3.12.2",
+  "source_fingerprints": {
+    "1": {
+      "raw_sha256": "ce6e01b31ec0bae7514e47058e85933ecaf7d75030b024bb368a82f1ebdb2544",
+      "lookup_sha256": "65b0b5b5c3e68d882712a6ae2df8364b7af7e720b378e9f2ac1e0c16cf5af474",
+      "preprocessing_version": 1,
+      "timezone": "America/New_York",
+      "frequency": "15min"
+    },
+    "2": {
+      "raw_sha256": "4f921dbe1b99e9ff78e49db833a49aa1deabd142b1db34cb7c35302d2affca5e",
+      "lookup_sha256": "65b0b5b5c3e68d882712a6ae2df8364b7af7e720b378e9f2ac1e0c16cf5af474",
+      "preprocessing_version": 1,
+      "timezone": "America/New_York",
+      "frequency": "15min"
+    },
+    "3": {
+      "raw_sha256": "7e60732898f29c05e0e86a9225207288a5adc270ced66b1f1311cbf5d96f8d83",
+      "lookup_sha256": "65b0b5b5c3e68d882712a6ae2df8364b7af7e720b378e9f2ac1e0c16cf5af474",
+      "preprocessing_version": 1,
+      "timezone": "America/New_York",
+      "frequency": "15min"
+    },
+    "4": {
+      "raw_sha256": "cafbeda73504c82b85de0ebc903ff5ba1cdd6002583a94cfa811191a9bf80a21",
+      "lookup_sha256": "65b0b5b5c3e68d882712a6ae2df8364b7af7e720b378e9f2ac1e0c16cf5af474",
+      "preprocessing_version": 1,
+      "timezone": "America/New_York",
+      "frequency": "15min"
+    },
+    "5": {
+      "raw_sha256": "7cf0814f26ce14fe9a4256c3ee0afdd78af93a7dabc04e1b7b2702cef051586d",
+      "lookup_sha256": "65b0b5b5c3e68d882712a6ae2df8364b7af7e720b378e9f2ac1e0c16cf5af474",
+      "preprocessing_version": 1,
+      "timezone": "America/New_York",
+      "frequency": "15min"
+    },
+    "6": {
+      "raw_sha256": "23286b2f9889af17a6cedac61e5bd4bafcf83577e6d5474d8f3968db84d68be1",
+      "lookup_sha256": "65b0b5b5c3e68d882712a6ae2df8364b7af7e720b378e9f2ac1e0c16cf5af474",
+      "preprocessing_version": 1,
+      "timezone": "America/New_York",
+      "frequency": "15min"
+    }
+  }
+}

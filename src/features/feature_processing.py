@@ -1,6 +1,7 @@
 import logging
 from pathlib import Path
 import pandas as pd
+from yaml import safe_load
 
 
 # create a logger
@@ -27,6 +28,11 @@ if __name__ == "__main__":
     # read the data
     df = pd.read_csv(data_path, parse_dates=["tpep_pickup_datetime"])
     logger.info("Data read successfully")
+    df = df.sort_values(["region", "tpep_pickup_datetime"])
+    with open(root_path / "params.yaml") as file:
+        params = safe_load(file)
+    train_end = pd.Timestamp(params["data"]["train_end"])
+    validation_end = pd.Timestamp(params["data"]["validation_end"])
     
     # extract the day of week information
     df["day_of_week"] = df["tpep_pickup_datetime"].dt.day_of_week
@@ -58,9 +64,13 @@ if __name__ == "__main__":
     data = data.rename(columns=mapper)
     logger.info("Column names renamed successfully")
     # split the data into train and test
-    trainset = data.loc[data["month"].isin([1,2]),"lag_1":"day_of_week"]
-
-    testset = data.loc[data["month"].isin([3]),"lag_1":"day_of_week"]
+    # Keep the same feature order as the model-selection notebook.
+    columns = ["lag_1", "lag_2", "lag_3", "lag_4", "region",
+               "total_pickups", "avg_pickups", "day_of_week"]
+    trainset = data.loc[data.index < train_end, columns]
+    testset = data.loc[(data.index >= train_end) & (data.index < validation_end), columns]
+    if trainset.empty or testset.empty:
+        raise ValueError("Training or validation data is empty. Check the split dates.")
     
     # save the train and test data
     train_data_save_path = root_path / "data/processed/train.csv"

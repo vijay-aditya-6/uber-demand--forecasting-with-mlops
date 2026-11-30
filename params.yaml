@@ -5,3 +5,21 @@ extract_features:
     random_state: 42
   ewma:
     alpha: 0.4
+data:
+  train_end: '2016-03-01'
+  validation_end: '2016-04-01'
+train:
+  n_estimators: 100
+  learning_rate: 0.09675286723332428
+  max_depth: 10
+  objective: reg:squarederror
+  tree_method: hist
+  random_state: 42
+  n_jobs: 4
+tracking:
+  repo_owner: BayesianDecoder
+  repo_name: uber-demand-forecasting-with-mlops
+  experiment: DVC Pipeline - WAPE
+  model_name: uber_demand_prediction_model
+evaluate:
+  max_wape_percent: 12.0
