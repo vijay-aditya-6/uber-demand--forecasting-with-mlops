@@ -1,0 +1,6 @@
+outs:
+- md5: e3ea453513ef9894d74be3f01b9d098a.dir
+  size: 967038960
+  nfiles: 7
+  hash: md5
+  path: nyc_yellow_taxi_2016_h1

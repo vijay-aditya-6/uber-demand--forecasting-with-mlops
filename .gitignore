@@ -101,8 +101,7 @@ target/
 
 /model_registration.json
 
-# Large raw data
-/data/nyc_yellow_taxi_2016_h1/
+# Large raw data (tracked by DVC — see data/nyc_yellow_taxi_2016_h1.dvc)
 archive.zip
 
 # MLflow local tracking
