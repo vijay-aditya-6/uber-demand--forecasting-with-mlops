@@ -1,0 +1,19 @@
+extract_features:
+  mini_batch_kmeans:
+    n_clusters: 30
+    n_init: 10
+    random_state: 42
+  ewma:
+    alpha: 0.4
+
+train:
+  # best values from notebooks/Model-Selection-wape.ipynb (trial 41)
+  # validation WAPE was 10.56%
+  xgboost:
+    n_estimators: 100
+    learning_rate: 0.09675286723332428
+    max_depth: 10
+    objective: reg:squarederror
+    tree_method: hist
+    random_state: 42
+    n_jobs: 4

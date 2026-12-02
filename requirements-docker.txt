@@ -1,0 +1,9 @@
+numpy
+pandas
+matplotlib
+scikit-learn
+joblib
+streamlit
+dagshub
+mlflow
+xgboost==3.4.1
