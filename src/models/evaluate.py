@@ -10,15 +10,15 @@ from sklearn import set_config
 
 
 import dagshub
-dagshub.init(repo_owner='BayesianDecoder', repo_name='uber-demand--forecasting-with-mlops', mlflow=True)
+dagshub.init(repo_owner='BayesianDecoder', repo_name='uber-demand-forecasting-with-mlops', mlflow=True)
 
 # set the mlflow tracking uri
-tracking_uri = "https://dagshub.com/BayesianDecoder/uber-demand--forecasting-with-mlops.mlflow"
+tracking_uri = "https://dagshub.com/BayesianDecoder/uber-demand-forecasting-with-mlops.mlflow"
 mlflow.set_tracking_uri(tracking_uri)
 mlflow.set_registry_uri(tracking_uri)
 
 # set the experiment name
-mlflow.set_experiment("DVC Pipeline")
+mlflow.set_experiment("DVC Pipeline - WAPE")
 
 set_config(transform_output="pandas")
 

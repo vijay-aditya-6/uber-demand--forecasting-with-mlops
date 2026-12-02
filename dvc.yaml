@@ -3,11 +3,15 @@ stages:
     cmd: python ./src/data/data_ingestion.py
     deps:
       - ./src/data/data_ingestion.py
+      - ./data/raw
+    outs:
+      - ./data/interim/df_without_outliers.csv
 
   extract_features:
     cmd: python ./src/features/extract_features.py
     deps: 
       - ./src/features/extract_features.py
+      - ./data/interim/df_without_outliers.csv
     params: 
       - extract_features.mini_batch_kmeans.n_clusters
       - extract_features.mini_batch_kmeans.n_init
